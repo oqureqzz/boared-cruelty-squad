@@ -117,6 +117,44 @@
 		#loading-text[hidden] {
 			display: none;
 		}
+
+		#mouse-lock {
+			position: fixed;
+			right: 14px;
+			bottom: 14px;
+			z-index: 20;
+			display: none;
+			align-items: center;
+			gap: 8px;
+			padding: 9px 13px;
+			border: 1px solid #e11d2e;
+			border-radius: 6px;
+			background: rgba(0, 0, 0, 0.82);
+			color: #ffffff;
+			font-family: Arial, Helvetica, sans-serif;
+			font-size: 12px;
+			font-weight: bold;
+			letter-spacing: 0.06em;
+			line-height: 1;
+			cursor: pointer;
+			user-select: none;
+			-webkit-user-select: none;
+		}
+
+		#mouse-lock.show {
+			display: inline-flex;
+		}
+
+		#mouse-lock:hover,
+		#mouse-lock:focus-visible {
+			background: #e11d2e;
+			outline: none;
+		}
+
+		#mouse-lock.locked {
+			background: #e11d2e;
+			cursor: default;
+		}
 	</style>
 	<link id="-gd-engine-icon" rel="icon" type="image/png" href="index.icon.png" />
 	<link rel="apple-touch-icon" href="index.apple-touch-icon.png" />
@@ -125,6 +163,7 @@
 
 <body>
 	<div id="loading-text">LOADING…</div>
+	<button id="mouse-lock" type="button" aria-pressed="false" title="Lock the mouse cursor to the game. Press Esc to release.">LOCK MOUSE</button>
 	<canvas id='canvas'>
 		HTML5 canvas appears to be unsupported in the current browser.<br />
 		Please try updating or use a different browser.
@@ -255,6 +294,82 @@
 	};
 	</script>
 	<script src="main.js"></script>
+	<script>
+		(function () {
+			var canvas = document.getElementById('canvas');
+			var loadingText = document.getElementById('loading-text');
+			var btn = document.getElementById('mouse-lock');
+			if (!canvas || !btn) return;
+
+			var errorTimer = 0;
+			var supported = typeof canvas.requestPointerLock === 'function' && typeof document.exitPointerLock === 'function';
+
+			function isLocked() {
+				return document.pointerLockElement === canvas;
+			}
+
+			function render() {
+				var locked = isLocked();
+				btn.classList.toggle('locked', locked);
+				btn.setAttribute('aria-pressed', locked ? 'true' : 'false');
+				btn.title = locked
+					? 'Mouse is locked to the game. Press Esc to release it.'
+					: 'Lock the mouse cursor to the game. Press Esc to release it.';
+				if (!supported) {
+					btn.textContent = 'MOUSE LOCK UNAVAILABLE';
+				} else if (errorTimer) {
+					btn.textContent = 'MOUSE LOCK BLOCKED - CLICK AGAIN';
+				} else if (locked) {
+					btn.textContent = 'MOUSE LOCKED \u00b7 ESC TO RELEASE';
+				} else {
+					btn.textContent = 'LOCK MOUSE';
+				}
+			}
+
+			function showError() {
+				if (errorTimer) clearTimeout(errorTimer);
+				errorTimer = setTimeout(function () {
+					errorTimer = 0;
+					render();
+				}, 2200);
+				render();
+			}
+
+			function requestLock() {
+				if (!supported || isLocked()) return;
+				try {
+					var result = canvas.requestPointerLock();
+					if (result && typeof result.catch === 'function') {
+						result.catch(function () { showError(); });
+					}
+				} catch (err) {
+					showError();
+				}
+			}
+
+			function syncVisibility() {
+				var loaded = !loadingText || loadingText.hidden === true;
+				btn.classList.toggle('show', loaded && supported);
+			}
+
+			btn.addEventListener('click', function (event) {
+				event.preventDefault();
+				requestLock();
+			});
+
+			document.addEventListener('pointerlockchange', function () {
+				if (isLocked() && errorTimer) { clearTimeout(errorTimer); errorTimer = 0; }
+				render();
+			});
+			document.addEventListener('pointerlockerror', showError);
+
+			if (loadingText) {
+				new MutationObserver(syncVisibility).observe(loadingText, { attributes: true, attributeFilter: ['hidden'] });
+			}
+			syncVisibility();
+			render();
+		})();
+	</script>
 </body>
 
 </html>
